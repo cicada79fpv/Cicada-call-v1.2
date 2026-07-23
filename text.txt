@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>CICADA CALL - Drone Race Timer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #111;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      text-align: center;
+      padding: 15px;
+      overflow-x: hidden;
+    }
+    h1 {
+      color: #00ff66;
+      font-size: 1.8rem;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+    .video-container {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto 15px auto;
+      background: #000;
+      border: 2px solid #333;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: auto;
+      display: block;
+      transform: scaleX(1); /* Unmirrored for back camera */
+    }
+    .controls {
+      margin-bottom: 15px;
+    }
+    button {
+      background-color: #00ff66;
+      color: #000;
+      border: none;
+      padding: 12px 24px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 5px;
+      text-transform: uppercase;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    #status {
+      margin: 10px 0;
+      font-size: 0.9rem;
+      color: #aaa;
+    }
+    .error-msg {
+      color: #ff4444;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>CICADA CALL</h1>
+  <p id="status">Status: Camera idle</p>
+
+  <div class="video-container">
+    <!-- Critical attributes for mobile compatibility: autoplay, playsinline, muted -->
+    <video id="webcam" autoplay playsinline muted></video>
+  </div>
+
+  <div class="controls">
+    <button id="startBtn">Start Camera</button>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('webcam');
+    const startBtn = document.getElementById('startBtn');
+    const statusText = document.getElementById('status');
+
+    async function startCamera() {
+      statusText.textContent = "Status: Requesting camera permission...";
+      statusText.className = "";
+
+      // 1. Security Check: Mobile browsers block camera on unencrypted HTTP
+      if (!window.isSecureContext) {
+        statusText.textContent = "Error: Camera requires HTTPS connection.";
+        statusText.className = "error-msg";
+        alert("Camera access requires HTTPS. Please check your URL.");
+        return;
+      }
+
+      // 2. Camera Constraints (Prefer rear environment camera for gate tracking)
+      const primaryConstraints = {
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      };
+
+      // Fallback constraints if the device rejects strict resolution request
+      const fallbackConstraints = {
+        audio: false,
+        video: true
+      };
+
+      try {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
+        } catch (initialErr) {
+          console.warn("Primary constraints failed, trying fallback...", initialErr);
+          stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+        }
+
+        // Attach stream to video element
+        videoElement.srcObject = stream;
+
+        // Explicitly invoke play() to satisfy iOS Safari autoplay restrictions
+        await videoElement.play();
+        
+        statusText.textContent = "Status: Camera active";
+        startBtn.style.display = "none"; // Hide button once running
+      } catch (err) {
+        console.error("Camera access failed:", err);
+        statusText.className = "error-msg";
+        
+        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+          statusText.textContent = "Error: Camera permission was denied.";
+          alert("Permission denied. Please reset camera permissions in your browser settings.");
+        } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+          statusText.textContent = "Error: No camera device found.";
+        } else {
+          statusText.textContent = `Error: ${err.name} - ${err.message}`;
+        }
+      }
+    }
+
+    // Attach user gesture trigger to comply with iOS tap-to-start policies
+    startBtn.addEventListener('click', startCamera);
+  </script>
+</body>
+</html>
